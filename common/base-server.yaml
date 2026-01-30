@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-server
+  labels:
+    app: demo-server
+    app.kubernetes.io/name: demo-server
+    app.kubernetes.io/part-of: crowdstrike-demo
+    app.kubernetes.io/component: attack-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demo-server
+  template:
+    metadata:
+      labels:
+        app: demo-server
+        app.kubernetes.io/name: demo-server
+        app.kubernetes.io/part-of: crowdstrike-demo
+        app.kubernetes.io/component: attack-server
+    spec:
+      containers:
+      - name: metasploit
+        image: ubuntu:22.04
+        command: ["/bin/bash"]
+        args:
+          - -c
+          - |
+            # Install system dependencies
+            apt-get update
+            apt-get install -y curl wget git build-essential libssl-dev libreadline-dev \
+              zlib1g-dev autoconf bison libyaml-dev libncurses5-dev libffi-dev \
+              libgdbm-dev postgresql postgresql-contrib libpq-dev \
+              nmap netcat-traditional dnsutils net-tools procps vim nano
+
+            # Install Ruby (required for Metasploit)
+            curl -sSL https://rvm.io/mpapis.asc | gpg --import -
+            curl -sSL https://rvm.io/pkuczynski.asc | gpg --import -
+            curl -sSL https://get.rvm.io | bash -s stable
+            source /etc/profile.d/rvm.sh
+            rvm install 3.0.0
+            rvm use 3.0.0 --default
+
+            # Install Metasploit Framework
+            cd /opt
+            git clone https://github.com/rapid7/metasploit-framework.git
+            cd metasploit-framework
+            gem install bundler
+            bundle install
+
+            # Create symlink for easy access
+            ln -sf /opt/metasploit-framework/msfconsole /usr/local/bin/msfconsole
+
+            # Initialize Metasploit database
+            msfdb init
+
+            # Create tradecraft directory
+            mkdir -p /home/ubuntu/tradecraft
+
+            # Keep container running
+            tail -f /dev/null
+        volumeMounts:
+        - name: attack-scripts
+          mountPath: /scripts
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "1000m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+      volumes:
+      - name: attack-scripts
+        configMap:
+          name: demo-attack-scripts
+          defaultMode: 0755
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-server
+  labels:
+    app: demo-server
+    app.kubernetes.io/part-of: crowdstrike-demo
+spec:
+  selector:
+    app: demo-server
+  ports:
+  - name: metasploit
+    port: 4444
+    targetPort: 4444
+    protocol: TCP
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  type: ClusterIP
