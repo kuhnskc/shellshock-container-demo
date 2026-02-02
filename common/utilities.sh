@@ -171,8 +171,11 @@ load_scenario_config() {
     export SCENARIO_DIFFICULTY=$(parse_yaml_value "$config_file" "difficulty")
     export SCENARIO_DURATION=$(parse_yaml_value "$config_file" "duration")
     
+    # Parse deployment names (under deployments: section)
+    export DEPLOYMENT_SERVER=$(grep -A 2 "^deployments:" "$config_file" | grep "server:" | sed 's/.*:[[:space:]]*//' | tr -d '"' | tr -d "'")
+    export DEPLOYMENT_CLIENT=$(grep -A 2 "^deployments:" "$config_file" | grep "client:" | sed 's/.*:[[:space:]]*//' | tr -d '"' | tr -d "'")
+    
     log_info "Loaded scenario: $SCENARIO_DISPLAY_NAME"
-    log_info "Difficulty: $SCENARIO_DIFFICULTY | Duration: $SCENARIO_DURATION"
     
     return 0
 }

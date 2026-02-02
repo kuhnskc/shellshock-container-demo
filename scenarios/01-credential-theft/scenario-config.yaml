@@ -18,6 +18,10 @@ requirements:
     - metasploit
     - aws_cli
 
+deployments:
+  server: "demo-server"
+  client: "demo-client"
+
 falcon_detections:
   expected_count: "8-12"
   severity: "high"

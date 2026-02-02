@@ -22,7 +22,7 @@ LIST_SCENARIOS=false
 declare -A SCENARIOS=(
     ["1"]="01-credential-theft|Credential Theft Chain|15-20 min|Medium|ORIGINAL"
     ["2"]="02-cryptomining|Cryptomining Operation|20-30 min|Easy|PLANNED"
-    ["3"]="03-container-escape|Container Escape & Lateral Movement|25-35 min|Medium-Hard|PLANNED"
+    ["3"]="03-container-escape|Container Escape & Lateral Movement|25-35 min|Medium-Hard|READY"
     ["4"]="04-supply-chain|Supply Chain Attack|30-40 min|Medium|PLANNED"
     ["5"]="05-api-takeover|Kubernetes API Takeover|25-40 min|Hard|PLANNED"
     ["6"]="06-dns-exfiltration|DNS Exfiltration|20-35 min|Medium|PLANNED"
@@ -118,12 +118,12 @@ show_menu() {
         
         local status_badge=""
         case $status in
-            ORIGINAL) status_badge="${GREEN}[READY]${NC}" ;;
-            PLANNED) status_badge="${YELLOW}[PLANNED]${NC}" ;;
-            *) status_badge="${BLUE}[IN PROGRESS]${NC}" ;;
+            ORIGINAL|READY) status_badge="${GREEN}[Ready]${NC}" ;;
+            PLANNED) status_badge="${YELLOW}[Planned]${NC}" ;;
+            *) status_badge="${BLUE}[In Progress]${NC}" ;;
         esac
         
-        printf "${CYAN}%s.${NC} %-45s ${status_badge}\n" "$id" "$name ($duration)"
+        printf "${CYAN}%s.${NC} %-45s ${status_badge}\n" "$id" "$name"
     done
     
     echo ""
@@ -171,7 +171,6 @@ run_scenario() {
     IFS='|' read -r dir name duration difficulty status <<< "${SCENARIOS[$id]}"
     
     log_phase "Starting Scenario $id: $name"
-    log_info "Duration: $duration | Difficulty: $difficulty"
     
     # Load scenario configuration
     load_scenario_config "$scenario_dir/scenario-config.yaml"
@@ -184,7 +183,7 @@ run_scenario() {
     
     # Clean up any existing deployments to avoid selector immutability issues
     log "Cleaning up existing deployments..."
-    kubectl delete deployment demo-server demo-client --ignore-not-found=true 2>/dev/null || true
+    kubectl delete deployment -l app.kubernetes.io/part-of=crowdstrike-demo --ignore-not-found=true 2>/dev/null || true
     
     k8s_apply "$scenario_dir/attack-scripts.yaml" || return 1
     k8s_apply "$scenario_dir/manifests.yaml" || return 1
@@ -199,7 +198,7 @@ run_scenario() {
     
     local max_wait=600
     local elapsed=0
-    while ! k8s_check_command_exists "demo-server" "msfconsole"; do
+    while ! k8s_check_command_exists "$DEPLOYMENT_SERVER" "msfconsole"; do
         if [ $elapsed -ge $max_wait ]; then
             log_error "Metasploit installation timeout"
             return 1
@@ -214,20 +213,20 @@ run_scenario() {
     log_phase "Phase 4: Executing Attack Scenario"
     
     log "Preparing post-exploitation script..."
-    k8s_exec "demo-server" "cp /scripts/post_exploit.template /home/ubuntu/tradecraft/post_exploit.rc"
+    k8s_exec "$DEPLOYMENT_SERVER" "cp /scripts/post_exploit.template /home/ubuntu/tradecraft/post_exploit.rc"
     
     log "Starting Metasploit listener..."
-    kubectl exec deployment/demo-server -- bash -c 'msfconsole -q -r /home/ubuntu/tradecraft/startup.rc -r - <<EOF &
+    kubectl exec "deployment/$DEPLOYMENT_SERVER" -- bash -c 'msfconsole -q -r /home/ubuntu/tradecraft/startup.rc -r - <<EOF &
 sleep 120
 exit -y
 EOF
-wait' &
+wait' >/dev/null 2>&1 &
     
     log "Waiting for listener to establish..."
     sleep 30
     
     log "Triggering reverse shell connection..."
-    kubectl exec deployment/demo-client -- /app/demo-scripts/connect-demo.sh &
+    kubectl exec "deployment/$DEPLOYMENT_CLIENT" -- /app/demo-scripts/connect-demo.sh >/dev/null 2>&1 &
     
     log_success "Attack initiated - post-exploitation running automatically"
     
