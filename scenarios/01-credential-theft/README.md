@@ -4,7 +4,6 @@
 
 This scenario demonstrates a complete attack chain from initial access through credential theft, AWS abuse, and container escape. It simulates a realistic attack pattern that triggers multiple CrowdStrike Falcon detections across different stages of the MITRE ATT&CK framework.
 
-**Difficulty**: Medium  
 **Duration**: 15-20 minutes  
 **MITRE Chain**: T1190 → T1059 → T1003 → T1552 → T1078 → T1611
 
@@ -139,11 +138,6 @@ sleep 90
 # Check Falcon console for detections
 ```
 
-### Option 3: Legacy Script (Backward Compatible)
-```bash
-./demo-auto.sh
-```
-
 ## Customizing the Attack
 
 Edit `attack-scripts.yaml` to modify the post-exploitation commands:
@@ -189,7 +183,7 @@ kubectl exec deployment/demo-server -- msfconsole --version
 1. Log into CrowdStrike Falcon console
 2. Navigate to Detections or Activity > Detections
 3. Filter by hostname or time range
-4. Expected detections should appear within 1-2 minutes
+4. Expected detections should appear within 3-5 minutes
 
 ## Cleanup
 
@@ -272,27 +266,6 @@ kubectl exec deployment/demo-client -- nc -zv demo-server 4444
 | Cloud Infrastructure Discovery | T1580 | Discovery | S3, RDS enumeration |
 | Escape to Host | T1611 | Privilege Escalation | Container escape via nsenter |
 
-## Demo Tips
-
-### For Executive Audiences (5-10 minutes)
-- Focus on high-level attack flow
-- Emphasize business impact (credential theft, AWS abuse)
-- Show Falcon detection timeline
-- Highlight automated response capabilities
-
-### For Technical Audiences (15-20 minutes)
-- Walk through each attack phase
-- Explain MITRE ATT&CK techniques
-- Show detailed Falcon detections
-- Demonstrate investigation workflow
-- Discuss detection logic and ML models
-
-### For Hands-On Workshops
-- Let participants modify attack scripts
-- Have them create custom detection rules
-- Practice incident response procedures
-- Explore Falcon investigation features
-
 ## Safety Notes
 
 ⚠️ **Important Safety Considerations**:
@@ -302,12 +275,6 @@ kubectl exec deployment/demo-client -- nc -zv demo-server 4444
 - Monitor resource consumption
 - Delete any AWS resources created
 - Review and understand all commands before execution
-
-## Related Scenarios
-
-- **Scenario 02**: Cryptomining Operation - Resource abuse attacks
-- **Scenario 03**: Container Escape & Lateral Movement - Advanced breakout techniques
-- **Scenario 04**: Supply Chain Attack - Backdoored container images
 
 ## References
 

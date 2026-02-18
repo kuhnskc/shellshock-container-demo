@@ -1,5 +1,4 @@
 # Credential Theft Scenario - Kubernetes Manifests
-# Uses base templates from common/ directory
 
 apiVersion: apps/v1
 kind: Deployment

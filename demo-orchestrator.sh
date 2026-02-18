@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 # Source utilities
-source common/utilities.sh
+source utilities.sh
 
 # Configuration
 SCENARIOS_DIR="scenarios"
@@ -20,13 +20,8 @@ LIST_SCENARIOS=false
 
 # Scenario metadata
 declare -A SCENARIOS=(
-    ["1"]="01-credential-theft|Credential Theft Chain|15-20 min|Medium|ORIGINAL"
-    ["2"]="02-cryptomining|Cryptomining Operation|20-30 min|Easy|PLANNED"
-    ["3"]="03-container-escape|Container Escape & Lateral Movement|25-35 min|Medium-Hard|READY"
-    ["4"]="04-supply-chain|Supply Chain Attack|30-40 min|Medium|PLANNED"
-    ["5"]="05-api-takeover|Kubernetes API Takeover|25-40 min|Hard|PLANNED"
-    ["6"]="06-dns-exfiltration|DNS Exfiltration|20-35 min|Medium|PLANNED"
-    ["7"]="07-ransomware|Ransomware Simulation|30-45 min|Hard|PLANNED"
+    ["1"]="01-credential-theft|Credential Theft Chain|ORIGINAL"
+    ["2"]="02-container-escape|Container Escape & Lateral Movement|READY"
 )
 
 # Parse command line arguments
@@ -70,7 +65,7 @@ CrowdStrike Multi-Scenario Demo Orchestrator
 Usage: $0 [OPTIONS]
 
 Options:
-    --scenario, -s <id>    Run specific scenario by ID (1-7)
+    --scenario, -s <id>    Run specific scenario by ID (1 or 2)
     --auto, -a             Run in automatic mode (no prompts)
     --cleanup, -c          Cleanup resources only
     --list, -l             List all available scenarios
@@ -83,6 +78,10 @@ Examples:
     $0 --cleanup           # Cleanup all resources
     $0 --list              # List available scenarios
 
+Available Scenarios:
+    1 - Credential Theft Chain
+    2 - Container Escape & Lateral Movement
+
 EOF
 }
 
@@ -91,7 +90,7 @@ list_scenarios() {
     log_phase "Available Scenarios"
     
     for id in $(echo "${!SCENARIOS[@]}" | tr ' ' '\n' | sort -n); do
-        IFS='|' read -r dir name duration difficulty status <<< "${SCENARIOS[$id]}"
+        IFS='|' read -r dir name status <<< "${SCENARIOS[$id]}"
         
         local status_icon
         case $status in
@@ -101,7 +100,7 @@ list_scenarios() {
         esac
         
         echo -e "${CYAN}$id.${NC} ${GREEN}$name${NC}"
-        echo "   Duration: $duration | Difficulty: $difficulty | Status: $status_icon $status"
+        echo "   Status: $status_icon $status"
         echo ""
     done
 }
@@ -114,7 +113,7 @@ show_menu() {
     echo ""
     
     for id in $(echo "${!SCENARIOS[@]}" | tr ' ' '\n' | sort -n); do
-        IFS='|' read -r dir name duration difficulty status <<< "${SCENARIOS[$id]}"
+        IFS='|' read -r dir name status <<< "${SCENARIOS[$id]}"
         
         local status_badge=""
         case $status in
@@ -136,7 +135,7 @@ show_menu() {
 # Get scenario directory
 get_scenario_dir() {
     local id=$1
-    IFS='|' read -r dir name duration difficulty status <<< "${SCENARIOS[$id]}"
+    IFS='|' read -r dir name status <<< "${SCENARIOS[$id]}"
     echo "$SCENARIOS_DIR/$dir"
 }
 
@@ -153,7 +152,7 @@ validate_scenario() {
     
     if [[ ! -d "$scenario_dir" ]]; then
         log_error "Scenario directory not found: $scenario_dir"
-        IFS='|' read -r dir name duration difficulty status <<< "${SCENARIOS[$id]}"
+        IFS='|' read -r dir name status <<< "${SCENARIOS[$id]}"
         if [[ "$status" == "PLANNED" ]]; then
             log_warning "This scenario is planned but not yet implemented"
         fi
@@ -168,7 +167,7 @@ run_scenario() {
     local id=$1
     local scenario_dir=$(get_scenario_dir "$id")
     
-    IFS='|' read -r dir name duration difficulty status <<< "${SCENARIOS[$id]}"
+    IFS='|' read -r dir name status <<< "${SCENARIOS[$id]}"
     
     log_phase "Starting Scenario $id: $name"
     
@@ -305,14 +304,14 @@ main() {
     # Interactive mode
     while true; do
         show_menu
-        read -p "Select scenario (0-7): " choice
+        read -p "Select scenario (0, 1, or 2): " choice
         
         case $choice in
             0)
                 log "Exiting..."
                 exit 0
                 ;;
-            [1-7])
+            1|2)
                 if validate_scenario "$choice"; then
                     run_scenario "$choice"
                     
