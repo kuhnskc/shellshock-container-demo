@@ -1,0 +1,77 @@
+metadata:
+  id: "01"
+  name: "credential-theft"
+  display_name: "Credential Theft Chain"
+  difficulty: "medium"
+  duration: "15-20 minutes"
+  mitre_chain: "T1190 → T1059 → T1003 → T1552 → T1078 → T1611"
+  description: "Demonstrates bash reverse shell, credential harvesting, AWS abuse, and container escape"
+
+requirements:
+  kubernetes:
+    - api_access
+    - pod_deployment
+  network:
+    - internet_access
+    - aws_metadata_access
+  tools:
+    - metasploit
+    - aws_cli
+
+deployments:
+  server: "demo-server"
+  client: "demo-client"
+
+falcon_detections:
+  expected_count: "8-12"
+  severity: "high"
+  key_detections:
+    - "Bash reverse shell connection"
+    - "Credential file access (/etc/shadow, /etc/passwd)"
+    - "AWS credential enumeration"
+    - "IAM user creation (backdoor-user)"
+    - "Malware download (LinPEAS, LSE)"
+    - "Container escape via nsenter"
+    - "Suspicious network connections"
+    - "Privilege escalation attempts"
+
+execution:
+  phases:
+    - name: "Initial Access"
+      description: "Establish bash reverse shell connection"
+      duration: 30
+      mitre_techniques: ["T1190", "T1059.004"]
+      
+    - name: "Credential Access"
+      description: "Harvest system credentials and AWS tokens"
+      duration: 60
+      mitre_techniques: ["T1003.008", "T1552.001", "T1552.005"]
+      
+    - name: "Privilege Escalation"
+      description: "Create backdoor IAM user with admin access"
+      duration: 90
+      mitre_techniques: ["T1078.004", "T1098.001"]
+      
+    - name: "Discovery"
+      description: "Enumerate AWS resources and download malware tools"
+      duration: 120
+      mitre_techniques: ["T1087.004", "T1526", "T1083"]
+      
+    - name: "Container Escape"
+      description: "Escape container to host using nsenter"
+      duration: 60
+      mitre_techniques: ["T1611"]
+
+cleanup:
+  automatic: true
+  resources:
+    - "deployment/demo-server"
+    - "deployment/demo-client"
+    - "configmap/demo-attack-scripts"
+    - "service/demo-server"
+    - "serviceaccount/demo-client-sa"
+    - "role/demo-client-role"
+    - "rolebinding/demo-client-rolebinding"
+  manual_steps:
+    - "Delete AWS IAM user 'backdoor-user' if created"
+    - "Remove any AWS access keys created during demo"

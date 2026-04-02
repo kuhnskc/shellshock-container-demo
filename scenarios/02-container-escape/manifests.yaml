@@ -1,0 +1,264 @@
+---
+# Metasploit Attack Server Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: escape-server
+  labels:
+    app: escape-server
+    app.kubernetes.io/name: escape-server
+    app.kubernetes.io/component: attack-server
+    app.kubernetes.io/part-of: crowdstrike-demo
+    app.kubernetes.io/scenario: container-escape
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: escape-server
+  template:
+    metadata:
+      labels:
+        app: escape-server
+        app.kubernetes.io/name: escape-server
+        app.kubernetes.io/component: attack-server
+        app.kubernetes.io/part-of: crowdstrike-demo
+      annotations:
+        sensor.falcon-system.crowdstrike.com/injection: disabled
+    spec:
+      containers:
+      - name: metasploit
+        image: ubuntu:22.04
+        imagePullPolicy: Always
+        env:
+        - name: FALCON_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: crowdstrike-api-credentials
+              key: client_id
+              optional: true
+        - name: FALCON_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: crowdstrike-api-credentials
+              key: client_secret
+              optional: true
+        - name: DEBIAN_FRONTEND
+          value: "noninteractive"
+        - name: TZ
+          value: "UTC"
+        command: ["/bin/bash"]
+        args:
+          - -c
+          - |
+            # Update system and install dependencies
+            apt-get update && apt-get install -y \
+              curl wget git python3 python3-pip ruby ruby-dev build-essential \
+              libssl-dev zlib1g-dev libyaml-dev libffi-dev libxml2-dev \
+              libxslt-dev libreadline-dev libncurses5-dev libgdbm-dev \
+              libdb-dev libpcap-dev nmap postgresql-client
+
+            # Install Metasploit Framework using official installer
+            curl https://raw.githubusercontent.com/rapid7/metasploit-omnibus/master/config/templates/metasploit-framework-wrappers/msfupdate.erb > msfinstall
+            chmod 755 msfinstall
+            ./msfinstall
+
+            # Install Python dependencies
+            pip3 install crowdstrike-falconpy requests
+
+            # Create workspace and copy scripts from ConfigMap
+            mkdir -p /home/ubuntu/tradecraft
+            cp /scripts/* /home/ubuntu/tradecraft/ 2>/dev/null || true
+            cd /home/ubuntu/tradecraft
+
+            # Make scripts executable
+            chmod +x startup.rc post_exploit.template 2>/dev/null || true
+
+            # Keep container alive
+            tail -f /dev/null
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "1000m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+        volumeMounts:
+        - name: attack-scripts
+          mountPath: /scripts
+      volumes:
+      - name: attack-scripts
+        configMap:
+          name: escape-attack-scripts
+          defaultMode: 0755
+
+---
+# Service for Metasploit Server
+apiVersion: v1
+kind: Service
+metadata:
+  name: escape-server
+  labels:
+    app.kubernetes.io/part-of: crowdstrike-demo
+    app.kubernetes.io/scenario: container-escape
+spec:
+  selector:
+    app: escape-server
+  ports:
+  - name: metasploit
+    port: 4444
+    targetPort: 4444
+    protocol: TCP
+  type: ClusterIP
+
+---
+# Privileged Victim Container Deployment (Container Escape Target)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: escape-victim
+  labels:
+    app: escape-victim
+    app.kubernetes.io/name: escape-victim
+    app.kubernetes.io/component: victim
+    app.kubernetes.io/part-of: crowdstrike-demo
+    app.kubernetes.io/scenario: container-escape
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: escape-victim
+  template:
+    metadata:
+      labels:
+        app: escape-victim
+        app.kubernetes.io/name: escape-victim
+        app.kubernetes.io/component: victim
+        app.kubernetes.io/part-of: crowdstrike-demo
+    spec:
+      # Enable privileged mode for container escape demo
+      hostPID: true
+      hostIPC: true
+      serviceAccountName: escape-victim-sa
+      containers:
+      - name: victim
+        image: ubuntu:22.04
+        command: ["/bin/bash"]
+        args:
+          - -c
+          - |
+            # Install basic utilities
+            apt-get update
+            apt-get install -y curl wget netcat-traditional dnsutils net-tools \
+              procps vim nano python3 python3-pip unzip git kubectl docker.io \
+              util-linux libcap2-bin
+
+            # Install AWS CLI
+            curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+            unzip -q awscliv2.zip
+            ./aws/install
+            rm -rf aws awscliv2.zip
+
+            # Create app directory
+            mkdir -p /app/demo-scripts
+
+            # Copy demo scripts from ConfigMap
+            if [ -d /scripts ]; then
+              cp /scripts/* /app/demo-scripts/ 2>/dev/null || true
+              chmod +x /app/demo-scripts/* 2>/dev/null || true
+            fi
+
+            # Keep container running
+            tail -f /dev/null
+        env:
+        - name: AWS_PAGER
+          value: ""
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        # Privileged security context for container escape
+        securityContext:
+          privileged: true
+          capabilities:
+            add:
+            - SYS_ADMIN
+            - SYS_PTRACE
+            - SYS_MODULE
+            - NET_ADMIN
+            - NET_RAW
+        volumeMounts:
+        - name: demo-scripts
+          mountPath: /scripts
+        # Mount docker socket for escape method 1
+        - name: docker-sock
+          mountPath: /var/run/docker.sock
+        # Mount host filesystem for escape method 3
+        - name: host-root
+          mountPath: /host
+      volumes:
+        - name: demo-scripts
+          configMap:
+            name: escape-attack-scripts
+            defaultMode: 0755
+        - name: docker-sock
+          hostPath:
+            path: /var/run/docker.sock
+            type: ""  # Empty type allows missing socket
+        - name: host-root
+          hostPath:
+            path: /
+            type: Directory
+
+---
+# ServiceAccount for victim container with elevated permissions
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: escape-victim-sa
+  labels:
+    app.kubernetes.io/part-of: crowdstrike-demo
+    app.kubernetes.io/scenario: container-escape
+
+---
+# Role with permissions to create pods and access nodes
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: escape-victim-role
+  labels:
+    app.kubernetes.io/part-of: crowdstrike-demo
+    app.kubernetes.io/scenario: container-escape
+rules:
+- apiGroups: [""]
+  resources: ["pods", "pods/log", "pods/exec"]
+  verbs: ["get", "list", "create", "delete"]
+- apiGroups: [""]
+  resources: ["nodes"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["secrets", "configmaps"]
+  verbs: ["get", "list"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list"]
+
+---
+# RoleBinding to grant permissions to ServiceAccount
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: escape-victim-rolebinding
+  labels:
+    app.kubernetes.io/part-of: crowdstrike-demo
+    app.kubernetes.io/scenario: container-escape
+subjects:
+- kind: ServiceAccount
+  name: escape-victim-sa
+  namespace: default
+roleRef:
+  kind: Role
+  name: escape-victim-role
+  apiGroup: rbac.authorization.k8s.io

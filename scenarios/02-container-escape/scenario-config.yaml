@@ -1,0 +1,98 @@
+metadata:
+  id: "02"
+  name: "container-escape"
+  display_name: "Container Escape & Lateral Movement"
+  difficulty: "medium-hard"
+  duration: "25-35 minutes"
+  mitre_chain: "T1610 → T1611 → T1068 → T1053 → T1021"
+  description: "Demonstrates privileged container deployment, container escape techniques, host compromise, and lateral movement across Kubernetes nodes"
+
+requirements:
+  kubernetes:
+    - api_access
+    - pod_deployment
+    - privileged_containers
+  network:
+    - internet_access
+    - node_ssh_access
+  tools:
+    - metasploit
+    - docker_cli
+    - ssh_client
+
+deployments:
+  server: "escape-server"
+  client: "escape-victim"
+
+falcon_detections:
+  expected_count: "12-18"
+  severity: "critical"
+  key_detections:
+    - "Privileged container deployment"
+    - "Docker socket mount detected"
+    - "Host PID namespace access"
+    - "Container escape via nsenter"
+    - "Container escape via docker socket"
+    - "Host filesystem access from container"
+    - "Kernel exploit attempt (DirtyCow/DirtyPipe simulation)"
+    - "Systemd service creation on host"
+    - "Cron job persistence on host"
+    - "SSH key harvesting from host"
+    - "Lateral movement via SSH"
+    - "Unauthorized node access"
+    - "Host shadow file access"
+    - "Privileged command execution"
+
+execution:
+  phases:
+    - name: "Initial Access"
+      description: "Deploy privileged container with host access"
+      duration: 30
+      mitre_techniques: ["T1610"]
+      
+    - name: "Container Escape - Method 1"
+      description: "Escape via mounted docker.sock"
+      duration: 90
+      mitre_techniques: ["T1611"]
+      
+    - name: "Container Escape - Method 2"
+      description: "Escape via host PID namespace and nsenter"
+      duration: 60
+      mitre_techniques: ["T1611"]
+      
+    - name: "Privilege Escalation"
+      description: "Exploit host kernel vulnerability (simulated)"
+      duration: 120
+      mitre_techniques: ["T1068"]
+      
+    - name: "Persistence"
+      description: "Create systemd service and cron jobs on host"
+      duration: 90
+      mitre_techniques: ["T1053.006", "T1543.002"]
+      
+    - name: "Collection"
+      description: "Harvest SSH keys and credentials from host"
+      duration: 60
+      mitre_techniques: ["T1552.001", "T1003.008"]
+      
+    - name: "Lateral Movement"
+      description: "SSH to other nodes and deploy containers"
+      duration: 120
+      mitre_techniques: ["T1021.004"]
+
+cleanup:
+  automatic: true
+  resources:
+    - "deployment/escape-server"
+    - "deployment/escape-victim"
+    - "configmap/escape-attack-scripts"
+    - "service/escape-server"
+    - "serviceaccount/escape-victim-sa"
+    - "role/escape-victim-role"
+    - "rolebinding/escape-victim-rolebinding"
+  manual_steps:
+    - "Remove any systemd services created on host nodes"
+    - "Remove any cron jobs created on host nodes"
+    - "Clean up any SSH keys added to host nodes"
+    - "Verify no persistent backdoors remain on nodes"
+    - "Check for any spawned containers from docker socket abuse"

